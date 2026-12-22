@@ -374,6 +374,23 @@ tr:hover td{background:var(--s2);}
 .toast.red{background:#7f1d1d;border-color:#dc2626;color:#fff;}
 
 ::-webkit-scrollbar{width:4px;height:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+
+/* Pedidos: filtros y chips de material */
+.of-f{display:flex;flex-direction:column;gap:3px;min-width:120px;flex:1 1 120px;}
+.of-f label{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);}
+.of-f select,.of-f input{background:var(--s2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px;padding:7px 10px;font-family:inherit;width:100%;}
+.mchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
+.mchip{display:inline-flex;align-items:center;gap:5px;background:var(--s2);border:1px solid var(--border);border-radius:100px;padding:2px 9px 2px 5px;font-size:11px;font-weight:600;color:var(--text);white-space:nowrap;}
+.mchip i{width:11px;height:11px;border-radius:50%;border:1px solid rgba(0,0,0,.25);flex-shrink:0;display:inline-block;}
+.mchip b{font-family:'DM Mono',monospace;font-weight:700;}
+.mchip.hl{background:rgba(139,125,255,.16);border-color:var(--accent);}
+.sum-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+.sum-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:10px 14px;flex:1 1 130px;}
+.sum-box .sv{font-size:18px;font-weight:800;}
+.sum-box .sl{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);}
+.sum-colors{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:10px 14px;margin-bottom:12px;}
+.sum-colors .t{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);font-weight:700;margin-bottom:2px;}
+.mchip.click{cursor:pointer;}
 </style>
 </head>
 <body>
@@ -698,6 +715,20 @@ tr:hover td{background:var(--s2);}
       <button class="pill" id="ov-kanban" onclick="setOrderView('kanban')">🗂 Kanban</button>
     </div>
   </div>
+  <div class="card" id="orderAdv" style="padding:12px;margin-bottom:12px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="of-f"><label>🎨 Color</label><select id="of-color" onchange="setOFx('color',this.value)"><option value="all">Todos los colores</option></select></div>
+      <div class="of-f"><label>Tipo</label><select id="of-type" onchange="setOFx('type',this.value)"><option value="all">Filamento y resina</option><option value="filamento">🧵 Solo filamento</option><option value="resina">🧴 Solo resina</option></select></div>
+      <div class="of-f"><label>Cliente</label><select id="of-client" onchange="setOFx('client',this.value)"><option value="all">Todos</option></select></div>
+      <div class="of-f"><label>Cobro</label><select id="of-pay" onchange="setOFx('pay',this.value)"><option value="all">Todos</option><option value="sinfactura">Sin factura</option><option value="pendiente">Pendiente</option><option value="cobrada">Cobrada</option><option value="vencida">Vencida</option></select></div>
+      <div class="of-f"><label>Stock</label><select id="of-stock" onchange="setOFx('stock',this.value)"><option value="all">Todos</option><option value="ded">Ya descontado</option><option value="nod">Sin descontar</option></select></div>
+      <div class="of-f"><label>Desde</label><input type="date" id="of-from" onchange="setOFx('from',this.value)"></div>
+      <div class="of-f"><label>Hasta</label><input type="date" id="of-to" onchange="setOFx('to',this.value)"></div>
+      <div class="of-f"><label>Ordenar por</label><select id="of-sort" onchange="setOFx('sort',this.value)"><option value="date_desc">Más recientes</option><option value="date_asc">Más antiguos</option><option value="total_desc">Mayor importe</option><option value="total_asc">Menor importe</option><option value="grams_desc">Más gramos</option><option value="margin_desc">Mayor margen</option><option value="client">Cliente A-Z</option></select></div>
+      <button class="btn btn-ghost btn-sm" onclick="resetOrderFilters()">✕ Limpiar</button>
+    </div>
+  </div>
+  <div id="orderSummary"></div>
   <div id="orderTable"></div>
   <div id="orderKanban" style="display:none"></div>
   </div>
@@ -2479,7 +2510,10 @@ async function buildOrderObject(){
 let _savingOrder=false;
 // Tras guardar: vuelve a la lista de Pedidos (sin filtros que oculten el pedido nuevo) y sube al inicio
 function goToOrdersAfterSave(){
-  orderFilter='all';orderMatFilter='all';
+  orderFilter='all';orderMatFilter='all';OFX={...OFX_DEFAULT};
+  ['of-color','of-type','of-client','of-pay','of-stock'].forEach(i=>{if($(i))$(i).value='all';});
+  ['of-from','of-to'].forEach(i=>{if($(i))$(i).value='';});
+  if($('of-sort'))$('of-sort').value='date_desc';
   if($('orderStatusSel'))$('orderStatusSel').value='all';
   if($('orderMatSel'))$('orderMatSel').value='all';
   if($('orderSearch'))$('orderSearch').value='';
@@ -2551,23 +2585,123 @@ function setOrderView(mode){
   $('orderKanban').style.display=mode==='kanban'?'':'none';
   renderOrders();
 }
+const OFX_DEFAULT={color:'all',type:'all',client:'all',pay:'all',stock:'all',from:'',to:'',sort:'date_desc'};
+let OFX={...OFX_DEFAULT};
+function setOFx(k,v){OFX[k]=v;renderOrders();}
+function resetOrderFilters(){
+  orderFilter='all';orderMatFilter='all';OFX={...OFX_DEFAULT};
+  ['orderStatusSel','orderMatSel'].forEach(i=>{if($(i))$(i).value='all';});
+  if($('orderSearch'))$('orderSearch').value='';
+  const m={'of-color':'all','of-type':'all','of-client':'all','of-pay':'all','of-stock':'all','of-from':'','of-to':'','of-sort':'date_desc'};
+  Object.keys(m).forEach(i=>{if($(i))$(i).value=m[i];});
+  renderOrders();
+}
+const COLOR_HEX=[['blanco','#f5f5f5'],['white','#f5f5f5'],['negro','#1c1c1c'],['black','#1c1c1c'],['jade','#00a86b'],['rojo','#e03131'],['red','#e03131'],['azul','#2f6fe4'],['blue','#2f6fe4'],['verde','#2f9e44'],['green','#2f9e44'],['amarillo','#fcc419'],['yellow','#fcc419'],['naranja','#f76707'],['orange','#f76707'],['gris','#868e96'],['grey','#868e96'],['gray','#868e96'],['marr','#7b4a2b'],['brown','#7b4a2b'],['rosa','#f783ac'],['pink','#f783ac'],['morado','#7048e8'],['violeta','#7048e8'],['purple','#7048e8'],['lila','#b197fc'],['plata','#c0c4cc'],['silver','#c0c4cc'],['oro','#d4a017'],['dorad','#d4a017'],['gold','#d4a017'],['beige','#e8d8b9'],['crema','#f1e6c8'],['turquesa','#12b5b0'],['cian','#15aabf'],['transparente','#dbe9f0'],['natural','#e8dcc2'],['burdeos','#7a1f2b'],['granate','#7a1f2b'],['coral','#ff6b6b'],['carne','#e8b99a'],['madera','#a67c52']];
+function colorHexFor(name){const n=(name||'').toLowerCase();for(const [k,h] of COLOR_HEX)if(n.includes(k))return h;return '#adb5bd';}
+function colorLabel(name){const n=(name||'').trim();return n?n.charAt(0).toUpperCase()+n.slice(1):'Sin color';}
+function colorKey(name){return (name||'').trim().toLowerCase()||'(sin color)';}
+// Líneas de material de un pedido: [{key,label,hex,unit,perUnit,total,kind}]
+function orderMatLines(o){
+  const mats=window._data.materials||[];const q=o.qty||1;const out=[];
+  const find=id=>mats.find(m=>m.id===id);
+  const add=(id,perUnit,total,kind)=>{
+    if(!(total>0)&&!(perUnit>0))return;
+    const m=find(id);const nm=m?(m.color||m.name||''):'';
+    out.push({key:colorKey(nm),label:m?colorLabel(nm):'Material eliminado',hex:colorHexFor(nm),unit:kind==='resina'?'ml':'g',perUnit:perUnit||0,total:total>0?total:(perUnit||0)*q,kind,type:m?(m.type||''):'',matId:id||''});
+  };
+  if(o.projectType==='resina'||(o.resinUsed&&o.resinUsed.mlPerUnit&&!(o.filamentColors&&o.filamentColors.length))){
+    const r=o.resinUsed;if(r)add(r.materialId,r.mlPerUnit,r.totalMl,'resina');
+  }else if(o.filamentColors&&o.filamentColors.length){
+    o.filamentColors.forEach(c=>add(c.materialId,c.gramsPerUnit,c.totalGrams,'filamento'));
+  }else if(o.filamentUsed&&o.filamentUsed.gramsPerUnit){
+    add(o.filamentUsed.materialId,o.filamentUsed.gramsPerUnit,o.filamentUsed.totalGrams,'filamento');
+  }
+  return out;
+}
+function matChipsHTML(o,hlKey,small){
+  const ls=orderMatLines(o);
+  if(!ls.length)return '';
+  const q=o.qty||1;
+  return `<div class="mchips">${ls.map(l=>`<span class="mchip${hlKey&&hlKey!=='all'&&l.key===hlKey?' hl':''}" title="${l.label}${l.type?' · '+l.type:''}: ${fmtR(l.perUnit)}${l.unit}/ud × ${q} ud"><i style="background:${l.hex}"></i>${l.label} <b>${fmtR(l.total)}${l.unit}</b></span>`).join('')}</div>`;
+}
+function orderTotalGrams(o){return orderMatLines(o).filter(l=>l.kind==='filamento').reduce((a,l)=>a+l.total,0);}
 function getFilteredOrders(){
-  let orders=window._data.orders;
+  let orders=window._data.orders.slice();
   const q=($('orderSearch')?.value||'').toLowerCase();
   if(orderFilter!=='all')orders=orders.filter(o=>o.status===orderFilter);
-  if(orderMatFilter!=='all')orders=orders.filter(o=>{
-    const colors=o.filamentColors&&o.filamentColors.length?o.filamentColors:null;
-    if(colors)return colors.some(c=>c.materialId===orderMatFilter);
-    return o.filamentUsed&&o.filamentUsed.materialId===orderMatFilter;
+  if(orderMatFilter!=='all')orders=orders.filter(o=>orderMatLines(o).some(l=>l.matId===orderMatFilter));
+  if(OFX.color!=='all')orders=orders.filter(o=>orderMatLines(o).some(l=>l.key===OFX.color));
+  if(OFX.type!=='all')orders=orders.filter(o=>(o.projectType||'filamento')===OFX.type);
+  if(OFX.client!=='all')orders=orders.filter(o=>((o.client||'')+(o.apellidos?' '+o.apellidos:'')).trim()===OFX.client);
+  if(OFX.pay!=='all')orders=orders.filter(o=>{
+    const st=getPaymentStatus(o);
+    if(OFX.pay==='sinfactura')return !st;
+    if(OFX.pay==='vencida')return !!st&&isInvoiceOverdue(o);
+    if(OFX.pay==='pendiente')return st==='pendiente'&&!isInvoiceOverdue(o);
+    return st===OFX.pay;
   });
+  if(OFX.stock==='ded')orders=orders.filter(o=>!!o.stockDeducted);
+  if(OFX.stock==='nod')orders=orders.filter(o=>!o.stockDeducted);
+  if(OFX.from)orders=orders.filter(o=>(o.date||'')>=OFX.from);
+  if(OFX.to)orders=orders.filter(o=>(o.date||'')<=OFX.to);
   if(q)orders=orders.filter(o=>(o.pieceName+o.client+(o.code||'')+(o.notes||'')).toLowerCase().includes(q));
+  const mg=o=>(o.totalOrder||0)-(o.costPerPiece||0)*(o.qty||1);
+  const sorters={
+    date_desc:(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.code||'').localeCompare(a.code||''),
+    date_asc:(a,b)=>(a.date||'').localeCompare(b.date||'')||(a.code||'').localeCompare(b.code||''),
+    total_desc:(a,b)=>(b.totalOrder||0)-(a.totalOrder||0),
+    total_asc:(a,b)=>(a.totalOrder||0)-(b.totalOrder||0),
+    grams_desc:(a,b)=>orderTotalGrams(b)-orderTotalGrams(a),
+    margin_desc:(a,b)=>mg(b)-mg(a),
+    client:(a,b)=>(a.client||'').localeCompare(b.client||'')
+  };
+  // Por defecto se respeta el orden original de la lista; solo se reordena si el usuario elige otro
+  if(OFX.sort!=='date_desc')orders.sort(sorters[OFX.sort]||sorters.date_desc);
   return orders;
 }
+// Rellena las opciones de color y cliente según los datos reales (mantiene la selección)
+function refreshOrderFilterOptions(){
+  const all=window._data.orders||[];
+  const cols=new Map();
+  all.forEach(o=>orderMatLines(o).forEach(l=>{if(!cols.has(l.key))cols.set(l.key,l);}));
+  (window._data.materials||[]).filter(m=>m.cat==='filamento'||m.cat==='resina').forEach(m=>{const k=colorKey(m.color||m.name);if(!cols.has(k))cols.set(k,{key:k,label:colorLabel(m.color||m.name),hex:colorHexFor(m.color||m.name)});});
+  const colOpts=[...cols.values()].sort((a,b)=>a.label.localeCompare(b.label));
+  const cs=$('of-color');
+  if(cs){const sig=colOpts.map(c=>c.key).join('|');if(cs.dataset.sig!==sig){cs.dataset.sig=sig;cs.innerHTML='<option value="all">Todos los colores</option>'+colOpts.map(c=>`<option value="${c.key.replace(/"/g,'&quot;')}">${c.label}</option>`).join('');}cs.value=OFX.color;if(cs.value!==OFX.color){OFX.color='all';cs.value='all';}}
+  const clients=[...new Set(all.map(o=>((o.client||'')+(o.apellidos?' '+o.apellidos:'')).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const cl=$('of-client');
+  if(cl){const sig=clients.join('|');if(cl.dataset.sig!==sig){cl.dataset.sig=sig;cl.innerHTML='<option value="all">Todos</option>'+clients.map(c=>`<option value="${c.replace(/"/g,'&quot;')}">${c}</option>`).join('');}cl.value=OFX.client;if(cl.value!==OFX.client){OFX.client='all';cl.value='all';}}
+}
+function renderOrderSummary(orders){
+  const el=$('orderSummary');if(!el)return;
+  const totalVal=orders.reduce((a,o)=>a+(o.totalOrder||0),0);
+  const totalCost=orders.reduce((a,o)=>a+(o.costPerPiece||0)*(o.qty||1),0);
+  const byColor=new Map();
+  orders.forEach(o=>orderMatLines(o).forEach(l=>{
+    const k=l.key+'|'+l.unit;
+    const e=byColor.get(k)||{key:l.key,label:l.label,hex:l.hex,unit:l.unit,total:0,n:0};
+    e.total+=l.total;e.n+=1;byColor.set(k,e);
+  }));
+  const rows=[...byColor.values()].sort((a,b)=>b.total-a.total);
+  const totG=rows.filter(r=>r.unit==='g').reduce((a,r)=>a+r.total,0);
+  const totMl=rows.filter(r=>r.unit==='ml').reduce((a,r)=>a+r.total,0);
+  el.innerHTML=`<div class="sum-row">
+    <div class="sum-box"><div class="sv" style="color:var(--accent)">${orders.length}</div><div class="sl">Pedidos</div></div>
+    <div class="sum-box"><div class="sv" style="color:var(--a2)">${fmt(totalVal)}</div><div class="sl">Facturación</div></div>
+    <div class="sum-box"><div class="sv" style="color:var(--red)">${fmt(totalCost)}</div><div class="sl">Coste</div></div>
+    <div class="sum-box"><div class="sv" style="color:${totalVal-totalCost>=0?'var(--accent)':'var(--red)'}">${fmt(totalVal-totalCost)}</div><div class="sl">Margen</div></div>
+    <div class="sum-box"><div class="sv">${fmtR(totG)}g${totMl?` · ${fmtR(totMl)}ml`:''}</div><div class="sl">Material usado</div></div>
+  </div>${rows.length?`<div class="sum-colors"><div class="t">Consumo por color en estos pedidos (pulsa para filtrar)</div><div class="mchips">${rows.map(r=>`<span class="mchip click${OFX.color===r.key?' hl':''}" onclick="setOFxColor('${r.key.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')" title="${r.n} línea(s) de pedido"><i style="background:${r.hex}"></i>${r.label} <b>${fmtR(r.total)}${r.unit}</b></span>`).join('')}</div></div>`:''}`;
+}
+function setOFxColor(k){OFX.color=OFX.color===k?'all':k;if($('of-color'))$('of-color').value=OFX.color;renderOrders();}
+function ordersFiltersActive(){return orderFilter!=='all'||orderMatFilter!=='all'||!!($('orderSearch')?.value)||Object.keys(OFX_DEFAULT).some(k=>k!=='sort'&&OFX[k]!==OFX_DEFAULT[k]);}
 function renderOrders(){
+  refreshOrderFilterOptions();
   const orders=getFilteredOrders();
+  renderOrderSummary(orders);
   if(orderViewMode==='kanban'){renderOrdersKanban(orders);return;}
-  if(!orders.length){$('orderTable').innerHTML=`<div class="empty"><div class="ei">📦</div><p>${orderFilter==='all'&&orderMatFilter==='all'&&!($('orderSearch')?.value)?'Sin pedidos.<br>Ve a la <strong>Calculadora</strong> y guarda tu primer pedido.':'Sin pedidos con este filtro.'}</p></div>`;return;}
-  $('orderTable').innerHTML=`<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Pieza</th><th class="hide-mobile">Cliente</th><th class="hide-mobile">Fecha</th><th class="hide-mobile">Uds</th><th class="hide-mobile">Coste</th><th>Total</th><th class="hide-mobile">Margen</th><th>Estado</th><th></th></tr></thead><tbody>${orders.map(o=>{const s=STATUS_CFG[o.status]||{icon:'?',label:o.status,color:'var(--muted)'};const fileBtn=o.fileUrl?`<a href="${o.fileUrl}" target="_blank" class="btn btn-ghost btn-sm btn-icon" title="${o.fileName||'Archivo'}">📁</a>`:'';const qty=o.qty||1;const costTotal=(o.costPerPiece||0)*qty;const margin=(o.totalOrder||0)-costTotal;const marginColor=margin>0?'var(--accent)':(margin<0?'var(--red)':'var(--muted)');const fu=o.filamentUsed;const colors=o.filamentColors&&o.filamentColors.length?o.filamentColors:null;const subBits=[];if(colors&&colors.length>1){const totalG=colors.reduce((a,c)=>a+c.gramsPerUnit,0);subBits.push(`🎨 ${colors.length} colores · ${totalG}g/ud`);}else if(fu&&fu.gramsPerUnit)subBits.push(`🧵 ${fu.gramsPerUnit}g/ud`);else if(o.resinUsed&&o.resinUsed.mlPerUnit)subBits.push(`🧴 ${o.resinUsed.mlPerUnit}ml/ud`);if(o.printMinutes)subBits.push(`⏱ ${o.printMinutes}min`);const subline=subBits.length?`<div style="font-size:10px;color:var(--muted);margin-top:2px;">${subBits.join(' · ')}</div>`:'';const invoiceBtn=o.invoiceHTML?`<button class="btn btn-blue btn-sm btn-icon hide-mobile" onclick="viewSavedInvoice('${o.id}')" title="Ver factura bloqueada">🔒</button>`:`<button class="btn btn-blue btn-sm btn-icon hide-mobile" onclick="genDocForOrder('${o.id}','invoice')" title="Factura">🧾</button>`;return`<tr><td><span class="code-badge">${o.code||'—'}</span></td><td class="tdn">${o.pieceName}${subline}</td><td class="hide-mobile">${o.client||''}${o.apellidos?' '+o.apellidos:''}</td><td class="hide-mobile">${fmtDate(o.date)}</td><td class="hide-mobile">${qty}</td><td class="hide-mobile" style="color:var(--red);font-weight:600">${fmt(costTotal)}</td><td style="color:var(--a2);font-weight:600">${fmt(o.totalOrder||0)}</td><td class="hide-mobile" style="color:${marginColor};font-weight:600">${fmt(margin)}</td><td><select style="background:var(--s2);border:1px solid var(--border);border-radius:6px;color:${s.color};font-size:10px;padding:3px 5px;cursor:pointer;font-family:'DM Mono',monospace;max-width:120px;" onchange="changeOrderStatus('${o.id}',this)">${Object.entries(STATUS_CFG).map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v.icon} ${v.label}</option>`).join('')}</select></td><td style="display:flex;gap:3px;flex-wrap:wrap;">${fileBtn}<button class="btn btn-orange btn-sm btn-icon hide-mobile" onclick="genDocForOrder('${o.id}','budget')" title="Presupuesto">📄</button>${invoiceBtn}<button class="btn btn-ghost btn-sm btn-icon" onclick="showOrderDetail('${o.id}')" title="Detalles">ℹ️</button><button class="btn btn-ghost btn-sm btn-icon" onclick="openEditOrder('${o.id}')">✏️</button><button class="btn btn-danger btn-sm btn-icon" onclick="deleteOrder('${o.id}')">🗑</button></td></tr>`;}).join('')}</tbody></table></div>`;
+  if(!orders.length){$('orderTable').innerHTML=`<div class="empty"><div class="ei">📦</div><p>${!ordersFiltersActive()?'Sin pedidos.<br>Ve a la <strong>Calculadora</strong> y guarda tu primer pedido.':'Sin pedidos con este filtro.'}</p></div>`;return;}
+  $('orderTable').innerHTML=`<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Pieza</th><th class="hide-mobile">Cliente</th><th class="hide-mobile">Fecha</th><th class="hide-mobile">Uds</th><th class="hide-mobile">Coste</th><th>Total</th><th class="hide-mobile">Margen</th><th>Estado</th><th></th></tr></thead><tbody>${orders.map(o=>{const s=STATUS_CFG[o.status]||{icon:'?',label:o.status,color:'var(--muted)'};const fileBtn=o.fileUrl?`<a href="${o.fileUrl}" target="_blank" class="btn btn-ghost btn-sm btn-icon" title="${o.fileName||'Archivo'}">📁</a>`:'';const qty=o.qty||1;const costTotal=(o.costPerPiece||0)*qty;const margin=(o.totalOrder||0)-costTotal;const marginColor=margin>0?'var(--accent)':(margin<0?'var(--red)':'var(--muted)');const subBits=[];if(o.printMinutes)subBits.push(`⏱ ${o.printMinutes}min`);if(qty>1)subBits.push(`${qty} uds`);const subline=matChipsHTML(o,OFX.color)+(subBits.length?`<div style="font-size:10px;color:var(--muted);margin-top:3px;">${subBits.join(' · ')}</div>`:'');const invoiceBtn=o.invoiceHTML?`<button class="btn btn-blue btn-sm btn-icon hide-mobile" onclick="viewSavedInvoice('${o.id}')" title="Ver factura bloqueada">🔒</button>`:`<button class="btn btn-blue btn-sm btn-icon hide-mobile" onclick="genDocForOrder('${o.id}','invoice')" title="Factura">🧾</button>`;return`<tr><td><span class="code-badge">${o.code||'—'}</span></td><td class="tdn">${o.pieceName}${subline}</td><td class="hide-mobile">${o.client||''}${o.apellidos?' '+o.apellidos:''}</td><td class="hide-mobile">${fmtDate(o.date)}</td><td class="hide-mobile">${qty}</td><td class="hide-mobile" style="color:var(--red);font-weight:600">${fmt(costTotal)}</td><td style="color:var(--a2);font-weight:600">${fmt(o.totalOrder||0)}</td><td class="hide-mobile" style="color:${marginColor};font-weight:600">${fmt(margin)}</td><td><select style="background:var(--s2);border:1px solid var(--border);border-radius:6px;color:${s.color};font-size:10px;padding:3px 5px;cursor:pointer;font-family:'DM Mono',monospace;max-width:120px;" onchange="changeOrderStatus('${o.id}',this)">${Object.entries(STATUS_CFG).map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v.icon} ${v.label}</option>`).join('')}</select></td><td style="display:flex;gap:3px;flex-wrap:wrap;">${fileBtn}<button class="btn btn-orange btn-sm btn-icon hide-mobile" onclick="genDocForOrder('${o.id}','budget')" title="Presupuesto">📄</button>${invoiceBtn}<button class="btn btn-ghost btn-sm btn-icon" onclick="showOrderDetail('${o.id}')" title="Detalles">ℹ️</button><button class="btn btn-ghost btn-sm btn-icon" onclick="openEditOrder('${o.id}')">✏️</button><button class="btn btn-danger btn-sm btn-icon" onclick="deleteOrder('${o.id}')">🗑</button></td></tr>`;}).join('')}</tbody></table></div>`;
 }
 const KANBAN_STATUSES=['solicitud','info','diseno','aprobacion','aprobado','cola','impresion','postproceso','calidad','listo','enviado','entregado','facturado','incidencia'];
 function renderOrdersKanban(orders){
@@ -2597,7 +2731,8 @@ function renderOrdersKanban(orders){
           <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;cursor:pointer;" onclick="showOrderDetail('${o.id}')">
             <div style="font-size:11px;font-weight:600;color:var(--text);margin-bottom:2px;">${o.pieceName}</div>
             <div style="font-size:10px;color:var(--muted);margin-bottom:4px;">${o.code||''}${o.client?' · '+o.client:''}</div>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            ${matChipsHTML(o,OFX.color)}
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
               <span style="font-size:11px;color:var(--a2);font-weight:600;">${fmt(o.totalOrder||0)}</span>
               ${nextKey?`<button style="background:var(--accent);border:none;border-radius:6px;color:#0d0f14;font-size:10px;font-weight:700;padding:3px 7px;cursor:pointer;" onclick="event.stopPropagation();changeOrderStatus('${o.id}','${nextKey}')" title="Mover a ${STATUS_CFG[nextKey].label}">${STATUS_CFG[nextKey].icon} →</button>`:''}
             </div>
@@ -3593,7 +3728,7 @@ function launchFromCatalog(id){
 }
 function xls(sheets,filename){const wb=XLSX.utils.book_new();sheets.forEach(s=>{const ws=XLSX.utils.aoa_to_sheet(s.data);XLSX.utils.book_append_sheet(wb,ws,s.name);});XLSX.writeFile(wb,filename);}
 function exportCalcXL(){const C=window._C;if(!C){toast('Nada que exportar');return;}const pn=$('pieceName').value.trim()||'Pieza';const matLabel=C.projectType==='resina'?'Resina':'Filamento';const s=window._data.settings||{};const taxLabel=s.taxName||'IVA';const irpfLabel=s.taxIRPFName||'IRPF';const autonomoLabel=s.taxAutonomoLabel||'Autónomo/mes';const gestoriaLabel=s.taxGestoriaLabel||'Gestoría/mes';const rows=[['CALCULADORA COSTES · CRM FI 3D · FABRIDEA','',''],['Pieza: '+pn,'','Fecha: '+fmtDate(today())],['','',''],['CONCEPTO','€','%'],[matLabel,fmtR(C.fc),fmtR(C.fc/C.total*100)],['Electricidad',fmtR(C.ec),fmtR(C.ec/C.total*100)],['Amortización',fmtR(C.dc),fmtR(C.dc/C.total*100)],['Mantenimiento',fmtR(C.mc),fmtR(C.mc/C.total*100)],['Mano de obra',fmtR(C.lc),fmtR(C.lc/C.total*100)],['Embalaje',fmtR(C.pk),fmtR(C.pk/C.total*100)],['Envío',fmtR(C.sh),fmtR(C.sh/C.total*100)]];if(C.dsc>0)rows.push(['Diseño 3D',fmtR(C.dsc),fmtR(C.dsc/C.total*100)]);if(C.cc>0)rows.push(['Costes adicionales',fmtR(C.cc),fmtR(C.cc/C.total*100)]);rows.push(['','',''],['COSTE TOTAL',fmtR(C.total),100],['','',''],['PRECIO Y CARGA FISCAL','',''],['Precio venta (sin impuestos)',fmtR(C.sp),''],['Con comisión ('+C.pf+'%)',fmtR(C.spf),''],['','',''],[taxLabel+' cobrado al cliente ('+C.ivaRate+'%)',fmtR(C.ivaAmount),'Cargo al cliente']);if(C.irpfEnabled){rows.push(['Base imponible '+irpfLabel,fmtR(C.baseIRPF),''],[irpfLabel+' a pagar ('+C.irpfRate+'%)',fmtR(C.irpfAmount),'Tu pago a Hacienda']);}rows.push([autonomoLabel.replace('/mes','').replace('/mo','')+'/pieza',fmtR(C.autonomoPieza),''],[gestoriaLabel.replace('/mes','').replace('/mo','')+'/pieza',fmtR(C.gestoriaPieza),''],['Lo que realmente cobras',fmtR(C.realIncome),'']);xls([{name:'Costes',data:rows}],'Costes-'+pn.replace(/\s+/g,'-')+'.xlsx');toast('✓ Excel descargado','green');}
-function exportOrdersXL(){const orders=window._data.orders;if(!orders.length){toast('Sin pedidos');return;}xls([{name:'Pedidos',data:[['Código','Fecha','Pieza','Cliente','Apellidos','Teléfono','Email','Uds','Coste/u','Precio/u','Total','Estado','Presupuesto','Factura','Notas'],...orders.map(o=>[o.code||'',o.date||'',o.pieceName,o.client,o.apellidos||'',o.phone||'',o.email||'',o.qty,o.costPerPiece||0,o.pricePerPiece||0,o.totalOrder||0,STATUS_CFG[o.status]?.label||o.status,o.budgetNum||'',o.invoiceNum||'',o.notes||''])]}],'Pedidos-'+today()+'.xlsx');toast('✓ Excel pedidos','green');}
+function exportOrdersXL(){const orders=getFilteredOrders();if(!orders.length){toast('Sin pedidos');return;}xls([{name:'Pedidos',data:[['Código','Fecha','Pieza','Cliente','Apellidos','Teléfono','Email','Uds','Colores / material','Gramos/ml totales','Coste/u','Precio/u','Total','Estado','Presupuesto','Factura','Notas'],...orders.map(o=>{const ls=orderMatLines(o);return [o.code||'',o.date||'',o.pieceName,o.client,o.apellidos||'',o.phone||'',o.email||'',o.qty,ls.map(l=>l.label+' '+fmtR(l.total)+l.unit).join(' + '),fmtR(ls.reduce((a,l)=>a+l.total,0)),o.costPerPiece||0,o.pricePerPiece||0,o.totalOrder||0,STATUS_CFG[o.status]?.label||o.status,o.budgetNum||'',o.invoiceNum||'',o.notes||''];})]}],'Pedidos-'+today()+'.xlsx');toast('✓ Excel pedidos (con los filtros aplicados)','green');}
 function exportFinanceXL(){const orders=window._data.orders,expenses=window._data.expenses;xls([{name:'Ingresos',data:[['Código','Fecha','Pieza','Cliente','Total','Estado'],...orders.map(o=>[o.code||'',o.date,o.pieceName,o.client,o.totalOrder||0,STATUS_CFG[o.status]?.label||o.status])]},{name:'Gastos',data:[['Fecha','Concepto','Categoría','Importe','Notas'],...expenses.map(e=>[e.date,e.name,e.category,e.amount,e.notes||''])]}],'Finanzas-'+today()+'.xlsx');toast('✓ Excel finanzas','green');}
 
 /* ════ INIT ════ */
