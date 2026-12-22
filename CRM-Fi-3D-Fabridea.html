@@ -448,6 +448,7 @@ tr:hover td{background:var(--s2);}
     <button class="nav-item" onclick="go('settings')" id="ni-settings"><span class="ni">⚙️</span>Ajustes</button>
   </div>
   <div class="nav-bottom">☁️ Firebase · Fabridea</div>
+<div style="padding:6px 16px 14px;font-size:10px;color:var(--muted);opacity:.8;">CRM Fi 3D · versión <b id="appVersion"></b></div>
 </nav>
 
 <div class="main" id="main">
@@ -1327,7 +1328,7 @@ tr:hover td{background:var(--s2);}
   </div>
   <div id="mm-dynamic-fields"></div>
   <div class="fr">
-    <div class="field"><label>Stock actual</label><div class="iw"><input type="number" id="mm-stock" value="1" min="0" step="1" class="hu"><span class="unit" id="mm-stock-unit">uds</span></div></div>
+    <div class="field"><label>Stock actual</label><div class="iw"><input type="number" id="mm-stock" value="1" step="any" class="hu"><span class="unit" id="mm-stock-unit">uds</span></div><div id="mm-stock-hint" style="font-size:11px;color:var(--muted);margin-top:4px;"></div></div>
     <div class="field"><label>Stock mínimo</label><div class="iw"><input type="number" id="mm-min" value="1" min="0" step="1" class="hu"><span class="unit" id="mm-min-unit">uds</span></div></div>
   </div>
   <div class="field"><label>Proveedor</label><input type="text" id="mm-supplier" list="supplierNamesList" placeholder="Amazon, Bambu Lab…"><datalist id="supplierNamesList"></datalist></div>
@@ -1712,7 +1713,7 @@ async function deductFilamentStock(order){
     const mat=(window._data.materials||[]).find(m=>m.id===c.materialId);
     if(!mat)continue;
     const totalGrams=fmtR(c.gramsPerUnit*qty);
-    const newStock=Math.max((mat.stock||0)-totalGrams,0);
+    const newStock=(mat.stock||0)-totalGrams;
     if(window.dbOps)await window.dbOps.updateMaterial(mat.id,{stock:fmtR(newStock)});
     mat.stock=fmtR(newStock); // update local
     deducted=true;
@@ -1722,7 +1723,7 @@ async function deductFilamentStock(order){
     const mat=(window._data.materials||[]).find(m=>m.id===order.resinUsed.materialId);
     if(mat){
       const totalMl=fmtR(order.resinUsed.mlPerUnit*qty);
-      const newStock=Math.max((mat.stock||0)-totalMl,0);
+      const newStock=(mat.stock||0)-totalMl;
       if(window.dbOps)await window.dbOps.updateMaterial(mat.id,{stock:fmtR(newStock)});
       mat.stock=fmtR(newStock);
       deducted=true;
@@ -2571,6 +2572,23 @@ async function saveOrderAndGenerate(type){
 }
 function clearOrderForm(){['m-client','m-apellidos','m-phone','m-email','m-notes'].forEach(f=>{if($(f)){$(f).value='';$(f).classList.remove('error');}});$('m-qty').value=1;selectedFile=null;}
 
+
+const APP_VERSION='2026-12-23 · colores+stock';
+(function(){const set=()=>{const v=document.getElementById('appVersion');if(v)v.textContent=APP_VERSION;};set();document.addEventListener('DOMContentLoaded',set);setTimeout(set,500);})();
+function materialConsumed(matId){
+  let t=0;
+  (window._data.orders||[]).forEach(o=>{if(!o.stockDeducted)return;orderMatLines(o).forEach(l=>{if(l.matId===matId)t+=l.total;});});
+  return fmtR(t);
+}
+function updateMatStockHint(){
+  const el=$('mm-stock-hint');if(!el)return;
+  const id=$('mm-id')?.value;
+  const m=id&&(window._data.materials||[]).find(x=>x.id===id);
+  if(!m||(m.cat!=='filamento'&&m.cat!=='resina')){el.innerHTML='';return;}
+  const used=materialConsumed(id);const unit=m.cat==='resina'?'ml':'g';
+  const spool=parseFloat($('mm-spool')?.value)||0;
+  el.innerHTML=`Los pedidos ya descontaron <b>${used}${unit}</b> de este material.`+(spool?` <a href="#" onclick="event.preventDefault();$('mm-stock').value=fmtR(${spool}-${used});" style="color:var(--accent);font-weight:700;">Calcular: carrete − consumido = ${fmtR(spool-used)}${unit}</a>`:'');
+}
 /* ════ ORDERS ════ */
 let orderFilter='all';
 let orderMatFilter='all';
@@ -3045,7 +3063,7 @@ async function reconcileStock(oldOrder,newOrder){
     const diff=fmtR((newC[mid]||0)-(oldC[mid]||0));
     if(!diff)continue;
     const mat=(window._data.materials||[]).find(m=>m.id===mid);if(!mat)continue;
-    const newStock=Math.max((mat.stock||0)-diff,0);
+    const newStock=(mat.stock||0)-diff;
     if(window.dbOps)await window.dbOps.updateMaterial(mat.id,{stock:fmtR(newStock)});
     mat.stock=fmtR(newStock);
     changes.push(`${mat.type||''}${mat.color?' '+mat.color:''} ${diff>0?'−':'+'}${Math.abs(diff)}${mat.cat==='resina'?'ml':'g'}`);
@@ -3327,7 +3345,7 @@ function openMaterialModal(id){editingMatId=id||null;renderMatFields();if(id){co
     else{$('mm-type').value=m.type||standard[0];}
     toggleMatTypeOther();
   }
-  if($('mm-color'))$('mm-color').value=m.color||'';if($('mm-price'))$('mm-price').value=m.price||0;if($('mm-spool'))$('mm-spool').value=m.spool||1000;if($('mm-model'))$('mm-model').value=m.model||'';$('mm-stock').value=m.stock||1;$('mm-min').value=m.minStock||1;$('mm-supplier').value=m.supplier||'';}else{$('matModalTitle').textContent='🧵 Nuevo material';['mm-id','mm-name','mm-supplier'].forEach(f=>$(f).value='');$('mm-cat').value='filamento';renderMatFields();$('mm-stock').value=1000;$('mm-min').value=200;}$('materialModal').classList.add('open');}
+  if($('mm-color'))$('mm-color').value=m.color||'';if($('mm-price'))$('mm-price').value=m.price||0;if($('mm-spool'))$('mm-spool').value=m.spool||1000;if($('mm-model'))$('mm-model').value=m.model||'';$('mm-stock').value=(m.stock!=null?m.stock:0);$('mm-min').value=(m.minStock!=null?m.minStock:0);$('mm-supplier').value=m.supplier||'';}else{$('matModalTitle').textContent='🧵 Nuevo material';['mm-id','mm-name','mm-supplier'].forEach(f=>$(f).value='');$('mm-cat').value='filamento';renderMatFields();$('mm-stock').value=1000;$('mm-min').value=200;}updateMatStockHint();$('materialModal').classList.add('open');}
 async function saveMaterial(){const name=$('mm-name').value.trim();if(!name){toast('Nombre obligatorio','red');return;}
   let type=$('mm-type')?.value||'';
   if(type==='Otro'){const custom=$('mm-type-other')?.value.trim();if(!custom){toast('Especifica el tipo de filamento','red');return;}type=custom;}
@@ -3342,7 +3360,7 @@ function renderMaterials(){let mats=window._data.materials||[];
   if(sortMode==='stock-asc')mats.sort((a,b)=>(a.stock||0)-(b.stock||0));
   else if(sortMode==='stock-desc')mats.sort((a,b)=>(b.stock||0)-(a.stock||0));
   else if(sortMode==='name')mats.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
-  if(!mats.length){$('materialTable').innerHTML=`<div class="empty"><div class="ei">🧵</div><p>${matFilter==='all'?'Sin materiales.<br>Añade filamentos, impresoras y consumibles.':'Sin materiales con este filtro.'}</p></div>`;return;}const catIcon={filamento:'🧵',resina:'🧴',impresora:'🖨',consumible:'🔧',quimico:'🧪',otro:'📦'};$('materialTable').innerHTML=`<div class="tbl-wrap"><table><thead><tr><th class="hide-mobile">Cat.</th><th>Material</th><th>Stock</th><th class="hide-mobile">Mín.</th><th class="hide-mobile">Precio</th><th class="hide-mobile">Proveedor</th><th></th></tr></thead><tbody>${mats.map(m=>{const unit=m.cat==='filamento'?'g':(m.cat==='resina'?'ml':'uds');const isLow=m.minStock>0&&m.stock<=m.minStock;return`<tr><td class="hide-mobile"><span class="tag">${catIcon[m.cat]||'📦'} ${m.cat||'otro'}</span></td><td class="tdn"><div style="font-weight:600">${m.name}</div><div style="font-size:10px;color:var(--muted)">${catIcon[m.cat]||'📦'} ${m.type||m.model||''}${m.color?' · '+m.color:''}</div></td><td><span class="badge ${isLow?'b-low':'b-ok'}">${m.stock} ${unit}</span></td><td class="hide-mobile" style="color:var(--muted)">${m.minStock} ${unit}</td><td class="hide-mobile">${m.price?fmt(m.price):'—'}</td><td class="hide-mobile" style="font-size:11px;color:var(--muted)">${m.supplier||'—'}</td><td style="display:flex;gap:3px;"><button class="btn btn-ghost btn-sm btn-icon" onclick="openMaterialModal('${m.id}')">✏️</button><button class="btn btn-danger btn-sm btn-icon" onclick="deleteMaterial('${m.id}')">🗑</button></td></tr>`;}).join('')}</tbody></table></div>`;}
+  if(!mats.length){$('materialTable').innerHTML=`<div class="empty"><div class="ei">🧵</div><p>${matFilter==='all'?'Sin materiales.<br>Añade filamentos, impresoras y consumibles.':'Sin materiales con este filtro.'}</p></div>`;return;}const catIcon={filamento:'🧵',resina:'🧴',impresora:'🖨',consumible:'🔧',quimico:'🧪',otro:'📦'};$('materialTable').innerHTML=`<div class="tbl-wrap"><table><thead><tr><th class="hide-mobile">Cat.</th><th>Material</th><th>Stock</th><th class="hide-mobile">Mín.</th><th class="hide-mobile">Precio</th><th class="hide-mobile">Proveedor</th><th></th></tr></thead><tbody>${mats.map(m=>{const unit=m.cat==='filamento'?'g':(m.cat==='resina'?'ml':'uds');const isLow=m.minStock>0&&m.stock<=m.minStock;return`<tr><td class="hide-mobile"><span class="tag">${catIcon[m.cat]||'📦'} ${m.cat||'otro'}</span></td><td class="tdn"><div style="font-weight:600">${m.name}</div><div style="font-size:10px;color:var(--muted)">${catIcon[m.cat]||'📦'} ${m.type||m.model||''}${m.color?' · '+m.color:''}</div></td><td><span class="badge ${isLow?'b-low':'b-ok'}">${m.stock<0?'−'+Math.abs(m.stock)+' '+unit+' ⚠️':m.stock+' '+unit}</span></td><td class="hide-mobile" style="color:var(--muted)">${m.minStock} ${unit}</td><td class="hide-mobile">${m.price?fmt(m.price):'—'}</td><td class="hide-mobile" style="font-size:11px;color:var(--muted)">${m.supplier||'—'}</td><td style="display:flex;gap:3px;"><button class="btn btn-ghost btn-sm btn-icon" onclick="openMaterialModal('${m.id}')">✏️</button><button class="btn btn-danger btn-sm btn-icon" onclick="deleteMaterial('${m.id}')">🗑</button></td></tr>`;}).join('')}</tbody></table></div>`;}
 async function deleteMaterial(id){if(!confirm('¿Eliminar?'))return;if(window.dbOps)await window.dbOps.deleteMaterial(id);toast('Material eliminado','red');}
 
 /* ════ FINANCE ════ */
